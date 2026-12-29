@@ -1,15 +1,7 @@
 FROM php:7.4-apache
 
-# Install system dependencies and PHP extensions (gd, mysqli, curl)
-RUN apt-get update && apt-get install -y \
-    libpng-dev \
-    libjpeg-dev \
-    libfreetype6-dev \
-    libcurl4-openssl-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) gd mysqli \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+# Install mysqli extension (curl & iconv are already built into php:7.4-apache)
+RUN docker-php-ext-install -j$(nproc) mysqli
 
 # Enable Apache mod_rewrite
 RUN a2enmod rewrite
