@@ -6,7 +6,7 @@
 
 	$adminConfig = array(
 		'adminUsername' => "admin",
-		'adminPassword' => "af359ab8f3da5f33ffa01f6736e8c02d",
+		'adminPassword' => "0192023a7bbd73250516f069df18b500",
 		'notifyAdminNewMembers' => "0",
 		'defaultSignUp' => "1",
 		'anonymousGroup' => "anonymous",
