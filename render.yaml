@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: asms-school-management
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: CF_ACCOUNT_ID
+        value: 87a5e5b3e1dc0447e941d4a538572219
+      - key: CF_DATABASE_ID
+        value: 0b561718-1f48-450d-adb5-d6b340bceb57
+      - key: CF_DATABASE_NAME
+        value: asms
+      - key: CF_API_TOKEN
+        sync: false
