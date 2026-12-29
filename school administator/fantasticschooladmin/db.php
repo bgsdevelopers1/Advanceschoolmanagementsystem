@@ -97,6 +97,10 @@
 		}
 
 		// Handle SHOW COLUMNS FROM `table` [LIKE 'col'] -> handled specially in d1_execute_show_columns
+		// Convert lcase( / ucase( -> LOWER( / UPPER(
+		$sql = preg_replace('/\blcase\s*\(/i', 'LOWER(', $sql);
+		$sql = preg_replace('/\bucase\s*\(/i', 'UPPER(', $sql);
+
 		// Convert date_format(expr, fmt) -> strftime(fmt, expr)
 		$sql = d1_rewrite_date_format($sql);
 
@@ -117,6 +121,10 @@
 		// Convert MySQL backslash-escaped single quotes \' to SQLite ''
 		$sql = str_replace("\\'", "''", $sql);
 
+		// Convert INSERT [IGNORE] INTO table SET col1=val1, col2=val2 -> INSERT [OR IGNORE] INTO table (col1, col2) VALUES (val1, val2)
+		$sql = d1_rewrite_insert_set($sql);
+		$sql = preg_replace('/\bINSERT\s+IGNORE\s+INTO\b/i', 'INSERT OR IGNORE INTO', $sql);
+
 		// Strip MySQL table options if any DDL is executed
 		$sql = preg_replace('/\s+ENGINE\s*=\s*\w+/i', '', $sql);
 		$sql = preg_replace('/\s+(?:DEFAULT\s+)?CHARSET\s*=?\s*\w+/i', '', $sql);
@@ -124,6 +132,55 @@
 		$sql = preg_replace('/\bbigint(?:\(\d+\))?\s+unsigned\s+NOT\s+NULL\s+auto_increment/i', 'INTEGER', $sql);
 
 		return $sql;
+	}
+
+	function d1_rewrite_insert_set($sql) {
+		if (!preg_match('/^\s*INSERT\s+(IGNORE\s+)?INTO\s+(`?[a-zA-Z0-9_]+`?)\s+SET\s+(.+?)\s*;?\s*$/is', $sql, $m)) {
+			return $sql;
+		}
+		$ignore = !empty($m[1]) ? 'OR IGNORE ' : '';
+		$table = $m[2];
+		$assignments = $m[3];
+
+		$pairs = array();
+		$len = strlen($assignments);
+		$start = 0;
+		$depth = 0;
+		$inSingle = false;
+		$inDouble = false;
+
+		for ($i = 0; $i < $len; $i++) {
+			$ch = $assignments[$i];
+			$prev = ($i > 0) ? $assignments[$i - 1] : '';
+			if ($ch === "'" && !$inDouble) {
+				if ($inSingle && $i + 1 < $len && $assignments[$i + 1] === "'") {
+					$i++; // skip SQLite escaped quote ''
+					continue;
+				}
+				if ($prev !== '\\') $inSingle = !$inSingle;
+			} elseif ($ch === '"' && !$inSingle && $prev !== '\\') {
+				$inDouble = !$inDouble;
+			} elseif (!$inSingle && !$inDouble) {
+				if ($ch === '(') $depth++;
+				elseif ($ch === ')') $depth--;
+				elseif ($ch === ',' && $depth === 0) {
+					$pairs[] = substr($assignments, $start, $i - $start);
+					$start = $i + 1;
+				}
+			}
+		}
+		$pairs[] = substr($assignments, $start);
+
+		$cols = array();
+		$vals = array();
+		foreach ($pairs as $pair) {
+			$eqPos = strpos($pair, '=');
+			if ($eqPos === false) return $sql;
+			$cols[] = trim(substr($pair, 0, $eqPos));
+			$vals[] = trim(substr($pair, $eqPos + 1));
+		}
+
+		return "INSERT {$ignore}INTO {$table} (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ")";
 	}
 
 	function d1_rewrite_date_format($sql) {
