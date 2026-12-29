@@ -1,4 +1,11 @@
 <?php if(!isset($Translation)){ @header('Location: index.php'); exit; } ?>
+<?php
+	global $adminConfig;
+	if (getLoggedMemberID() == $adminConfig['anonymousMember']) {
+		redirect('index.php?signIn=1');
+		exit;
+	}
+?>
 <?php @include("{$currDir}/hooks/links-home.php"); ?>
 <?php if(!defined('PREPEND_PATH')) define('PREPEND_PATH', ''); ?>
 <?php if(!defined('datalist_db_encoding')) define('datalist_db_encoding', 'UTF-8'); ?>

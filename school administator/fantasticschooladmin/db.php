@@ -5,6 +5,11 @@
 		Supports Cloudflare D1 HTTP REST API (SQLite) as well as mysqli/mysql fallback.
 	*/
 
+	// Respect Render / reverse-proxy HTTPS header so redirect() uses https://
+	if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') {
+		$_SERVER['HTTPS'] = 'on';
+	}
+
 	// Load .env if present (for local development or non-injected env vars)
 	(function() {
 		$envPaths = array(
@@ -233,6 +238,8 @@
 	}
 
 	function d1_http_query($link, $sql) {
+		static $selectCache = array();
+
 		if (!$link instanceof D1Link) {
 			return false;
 		}
@@ -242,6 +249,17 @@
 			return false;
 		}
 
+		$isRead = (bool)preg_match('/^\s*(SELECT|PRAGMA)\b/i', $sql);
+		if ($isRead) {
+			if (isset($selectCache[$sql])) {
+				$link->lastErrno = 0;
+				$link->lastError = '';
+				return new D1Result($selectCache[$sql]);
+			}
+		} else {
+			$selectCache = array();
+		}
+
 		$url = "https://api.cloudflare.com/client/v4/accounts/{$link->accountId}/d1/database/{$link->databaseId}/query";
 		$payload = json_encode(array('sql' => $sql));
 
@@ -249,7 +267,7 @@
 			$link->ch = curl_init();
 		}
 		$ch = $link->ch;
-		curl_setopt_array($ch, array(
+		$opts = array(
 			CURLOPT_URL => $url,
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_POST => true,
@@ -259,7 +277,11 @@
 				'Authorization: Bearer ' . $link->apiToken,
 				'Content-Type: application/json'
 			)
-		));
+		);
+		if (defined('CURL_HTTP_VERSION_2_0')) {
+			$opts[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2_0;
+		}
+		curl_setopt_array($ch, $opts);
 
 		$response = curl_exec($ch);
 		if ($response === false) {
@@ -296,6 +318,9 @@
 		}
 
 		$rows = isset($firstResult['results']) && is_array($firstResult['results']) ? $firstResult['results'] : array();
+		if ($isRead) {
+			$selectCache[$sql] = $rows;
+		}
 		return new D1Result($rows);
 	}
 

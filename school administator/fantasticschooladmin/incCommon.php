@@ -99,8 +99,11 @@
 
 	function getTablePermissions($tn){
 		static $table_permissions = array();
+		static $fetched = false;
 		if(isset($table_permissions[$tn])) return $table_permissions[$tn];
+		if($fetched) return array(0 => false, 1 => 0, 2 => 0, 3 => 0, 4 => 0, 'access' => false, 'insert' => 0, 'view' => 0, 'edit' => 0, 'delete' => 0);
 
+		$fetched = true;
 		$groupID = getLoggedGroupID();
 		$memberID = makeSafe(getLoggedMemberID());
 		$res_group = sql("select tableName, allowInsert, allowView, allowEdit, allowDelete from membership_grouppermissions where groupID='{$groupID}'", $eo);
